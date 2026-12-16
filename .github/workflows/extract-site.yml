@@ -1,0 +1,45 @@
+name: Extract site
+on:
+  push:
+    paths:
+      - 'pawmatch_site_mixkai.zip'
+      - '.github/workflows/extract-site.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract site package to repo root
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, shutil
+          z = zipfile.ZipFile('pawmatch_site_mixkai.zip')
+          dest = pathlib.Path('_extract')
+          dest.mkdir(exist_ok=True)
+          z.extractall(dest)
+          indexes = sorted(dest.rglob('index.html'), key=lambda p: len(p.parts))
+          src = indexes[0].parent if indexes else dest
+          print('site source:', src)
+          for p in src.rglob('*'):
+              if p.is_dir():
+                  continue
+              rel = p.relative_to(src)
+              if rel.parts[0] in {'.git', '.github', '__MACOSX'} or p.name == '.DS_Store':
+                  continue
+              out = pathlib.Path(rel)
+              out.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(p, out)
+          pathlib.Path('CNAME').write_text('mixkai.loc.cc\n')
+          pathlib.Path('.nojekyll').touch()
+          shutil.rmtree(dest)
+          PY
+      - name: Commit extracted site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Extract site files for GitHub Pages"
+          git push
